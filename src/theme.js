@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const KEY = 'blip-color-scheme';
+const KEY = 'kostaa-color-scheme';
+const PREVIOUS_KEY = 'blip-color-scheme';
 
 export const lightColors = {
   bg: '#d9d6d0',
@@ -77,6 +78,7 @@ export function ThemeProvider({ children }) {
   useEffect(() => {
     let cancelled = false;
     AsyncStorage.getItem(KEY)
+      .then((value) => value || AsyncStorage.getItem(PREVIOUS_KEY))
       .then((value) => {
         if (!cancelled && value === 'dark') {
           setDarkState(true);

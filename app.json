@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Kostaa",
-    "slug": "blip",
+    "slug": "kostaa",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -14,14 +14,14 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "app.blip.mobile",
+      "bundleIdentifier": "app.kostaa",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Kostaa ползва местоположението ти, за да пусне пин там, където си.",
         "NSCameraUsageDescription": "Kostaa ползва камерата само когато снимаш за пин."
       }
     },
     "android": {
-      "package": "app.blip.mobile",
+      "package": "app.kostaa",
       "usesCleartextTraffic": true,
       "permissions": [
         "ACCESS_COARSE_LOCATION",
