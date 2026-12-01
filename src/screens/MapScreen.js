@@ -1366,7 +1366,7 @@ export default function MapScreen() {
                     <Text style={styles.shareText}>Сподели</Text>
                   </Pressable>
 
-                  {!item.imported && !item.mine ? (
+                  {!item.mine ? (
                     item.reported ? (
                       <Text style={styles.shareText}>Докладвано</Text>
                     ) : (
@@ -1503,7 +1503,7 @@ export default function MapScreen() {
                     <Text style={styles.shareText}>Сподели</Text>
                   </Pressable>
 
-                {!selected.imported && !selected.mine ? (
+                {!selected.mine ? (
                   selected.reported ? (
                     <Text style={styles.reportedInline}>Докладвано</Text>
                   ) : (
