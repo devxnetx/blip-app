@@ -260,10 +260,10 @@ export default function MapScreen() {
   const headingSyncAt = useRef(0);
   const [sendingReply, setSendingReply] = useState(false);
   const [reporting, setReporting] = useState(false);
-  const [reportOpen, setReportOpen] = useState(false);
+  const [reportTarget, setReportTarget] = useState(null);
   const [blocking, setBlocking] = useState(false);
   useEffect(() => {
-    setReportOpen(false);
+    setReportTarget(null);
   }, [selected?.id]);
   const [listOpen, setListOpen] = useState(false);
   const [citiesOpen, setCitiesOpen] = useState(false);
@@ -975,14 +975,6 @@ export default function MapScreen() {
     { key: 'wrong_location', label: 'Грешно място' },
   ];
 
-  function chooseReport(pin, reason) {
-    const label = reportReasons.find((item) => item.key === reason)?.label || 'Доклад';
-    Alert.alert(`Докладваш ли този пин като „${label}“?`, 'Пет доклада от различни хора го махат.', [
-      { text: 'Отказ', style: 'cancel' },
-      { text: label, style: 'destructive', onPress: () => sendReport(pin, reason) },
-    ]);
-  }
-
   async function sendReport(pin, reason) {
     setReporting(true);
     try {
@@ -992,10 +984,11 @@ export default function MapScreen() {
       if (result.deleted) {
         setPins((current) => current.filter((item) => item.id !== pin.id));
         setSelected(null);
+        setReportTarget(null);
         return;
       }
       markPin(pin.id, { reported: true });
-      setReportOpen(false);
+      setReportTarget(null);
     } catch (err) {
       Alert.alert('Пинът не можа да бъде докладван', err.message || 'Опитай пак.');
     } finally {
@@ -1367,11 +1360,21 @@ export default function MapScreen() {
                 </Pressable>
                 <View style={styles.listActions}>
                   <Pressable onPress={() => copyPinLink(item)} style={styles.shareButton}>
-                    <Text style={styles.shareText}>{copiedPinId === item.id ? 'Копирано' : 'Копирай'}</Text>
+                    <Text style={styles.shareText}>{copiedPinId === item.id ? 'Копирано' : 'Копирай адреса'}</Text>
                   </Pressable>
                   <Pressable onPress={() => sharePin(item)} style={styles.shareButton}>
                     <Text style={styles.shareText}>Сподели</Text>
                   </Pressable>
+
+                  {!item.imported && !item.mine ? (
+                    item.reported ? (
+                      <Text style={styles.shareText}>Докладвано</Text>
+                    ) : (
+                      <Pressable onPress={() => setReportTarget(item)} style={styles.shareButton}>
+                        <Text style={styles.shareText}>Докладвай</Text>
+                      </Pressable>
+                    )
+                  ) : null}
                 </View>
               </View>
             )}
@@ -1494,11 +1497,21 @@ export default function MapScreen() {
               {selected ? (
                 <View style={styles.shareRow}>
                   <Pressable onPress={() => copyPinLink(selected)} style={styles.shareButton}>
-                    <Text style={styles.shareText}>{copiedPinId === selected.id ? 'Копирано' : 'Копирай връзката към пина'}</Text>
+                    <Text style={styles.shareText}>{copiedPinId === selected.id ? 'Копирано' : 'Копирай адреса'}</Text>
                   </Pressable>
                   <Pressable onPress={() => sharePin(selected)} style={styles.shareButton}>
                     <Text style={styles.shareText}>Сподели</Text>
                   </Pressable>
+
+                {!selected.imported && !selected.mine ? (
+                  selected.reported ? (
+                    <Text style={styles.reportedInline}>Докладвано</Text>
+                  ) : (
+                    <Pressable onPress={() => setReportTarget(selected)} disabled={reporting} style={styles.shareButton}>
+                      <Text style={styles.shareText}>{reporting ? 'Докладва се...' : 'Докладвай'}</Text>
+                    </Pressable>
+                  )
+                ) : null}
                 </View>
               ) : null}
               {replyError ? <Text style={styles.optional}>{replyError}</Text> : null}
@@ -1551,29 +1564,6 @@ export default function MapScreen() {
                       </Pressable>
                     </>
                   )}
-                  {selected?.reported ? (
-                    <Text style={styles.reported}>Докладвано.</Text>
-                  ) : reportOpen ? (
-                    <View style={styles.reportChoices}>
-                      {reportReasons.map((reason) => (
-                        <Pressable
-                          key={reason.key}
-                          onPress={() => chooseReport(selected, reason.key)}
-                          disabled={reporting}
-                          style={styles.report}
-                        >
-                          <Text style={styles.reportText}>{reason.label}</Text>
-                        </Pressable>
-                      ))}
-                      <Pressable onPress={() => setReportOpen(false)} style={styles.report}>
-                        <Text style={styles.blockText}>Отказ</Text>
-                      </Pressable>
-                    </View>
-                  ) : (
-                    <Pressable onPress={() => setReportOpen(true)} disabled={reporting} style={styles.report}>
-                      <Text style={styles.reportText}>{reporting ? 'Докладва се...' : 'Докладвай'}</Text>
-                    </Pressable>
-                  )}
                   <Pressable onPress={() => confirmBlock(selected)} disabled={blocking} style={styles.report}>
                     <Text style={styles.blockText}>{blocking ? 'Блокира се...' : 'Блокирай устройството'}</Text>
                   </Pressable>
@@ -1585,6 +1575,28 @@ export default function MapScreen() {
             </ScrollView>
           </View>
         </KeyboardAvoidingView>
+      </Modal>
+      <Modal visible={reportTarget != null} transparent animationType="fade" onRequestClose={() => setReportTarget(null)}>
+        <View style={styles.reportScrim}>
+          <Pressable style={styles.reportDismiss} onPress={() => setReportTarget(null)} accessibilityLabel="Затвори" />
+          <View style={styles.reportCard}>
+            <Text style={styles.sheetTitle}>Докладвай</Text>
+            <Text style={styles.sheetHint}>Пет доклада от различни хора го махат.</Text>
+            {reportReasons.map((reason) => (
+              <Pressable
+                key={reason.key}
+                onPress={() => sendReport(reportTarget, reason.key)}
+                disabled={reporting}
+                style={styles.reportOption}
+              >
+                <Text style={styles.reportOptionText}>{reason.label}</Text>
+              </Pressable>
+            ))}
+            <Pressable onPress={() => setReportTarget(null)} style={styles.reportCancel}>
+              <Text style={styles.blockText}>Отказ</Text>
+            </Pressable>
+          </View>
+        </View>
       </Modal>
       {bootCover ? (
         <View style={styles.bootCover}>
@@ -1913,10 +1925,34 @@ function createStyles(c) {
     checkLabel: { flex: 1, color: c.ink, fontSize: 15 },
     replySent: { color: c.ink, fontWeight: '600', marginBottom: 8 },
     reported: { color: c.faint, marginTop: 14 },
-    reportChoices: { alignSelf: 'stretch', marginTop: 8 },
+    reportedInline: { color: c.faint, fontWeight: '700', fontSize: 14, alignSelf: 'center' },
     report: { alignSelf: 'flex-start', marginTop: 14, paddingVertical: 6 },
     reportText: { color: c.accent, fontWeight: '600' },
     blockText: { color: c.faint, fontWeight: '600' },
+    reportScrim: {
+      flex: 1,
+      justifyContent: 'center',
+      padding: 20,
+      backgroundColor: 'rgba(18, 17, 15, 0.46)',
+    },
+    reportDismiss: { ...StyleSheet.absoluteFillObject },
+    reportCard: {
+      backgroundColor: c.card,
+      borderRadius: 18,
+      padding: 20,
+      zIndex: 1,
+    },
+    reportOption: {
+      minHeight: 48,
+      borderRadius: 14,
+      borderWidth: 1.5,
+      borderColor: c.line,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 8,
+    },
+    reportOptionText: { color: c.ink, fontWeight: '700', fontSize: 16 },
+    reportCancel: { alignSelf: 'center', marginTop: 12, padding: 8 },
     remove: {
       backgroundColor: c.button,
       borderRadius: 14,
