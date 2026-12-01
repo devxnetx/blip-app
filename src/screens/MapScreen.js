@@ -28,7 +28,7 @@ import CountMarker from '../components/CountMarker';
 import PinMarker from '../components/PinMarker';
 // import ThemeSwitch from '../components/ThemeSwitch';
 import { groupPins, nearbyClusters, openClusterRegion, projectCluster, regionForPinLoad, zoomRegion } from '../cluster';
-import { createPin, createReply, deletePin, fetchCityCounts, fetchPins, fetchReplies, reportPin } from '../api';
+import { blockPin, createPin, createReply, deletePin, fetchCityCounts, fetchPins, fetchReplies, reportPin } from '../api';
 import { deviceId } from '../device';
 import { boxForRadius, formatDistance, kmBetween } from '../distance';
 import { notifyLocal } from '../notify';
@@ -260,6 +260,11 @@ export default function MapScreen() {
   const headingSyncAt = useRef(0);
   const [sendingReply, setSendingReply] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [blocking, setBlocking] = useState(false);
+  useEffect(() => {
+    setReportOpen(false);
+  }, [selected?.id]);
   const [listOpen, setListOpen] = useState(false);
   const [citiesOpen, setCitiesOpen] = useState(false);
   const [cityCounts, setCityCounts] = useState({});
@@ -963,32 +968,68 @@ export default function MapScreen() {
     }
   }
 
-  function confirmReport(pin) {
-    if (pin?.imported) {
-      return;
-    }
-    Alert.alert('Докладваш ли този пин?', 'Пет доклада от различни хора го махат.', [
+  const reportReasons = [
+    { key: 'duplicate', label: 'Дубликат' },
+    { key: 'offensive', label: 'Обидно' },
+    { key: 'abusive', label: 'Злоупотреба' },
+    { key: 'wrong_location', label: 'Грешно място' },
+  ];
+
+  function chooseReport(pin, reason) {
+    const label = reportReasons.find((item) => item.key === reason)?.label || 'Доклад';
+    Alert.alert(`Докладваш ли този пин като „${label}“?`, 'Пет доклада от различни хора го махат.', [
       { text: 'Отказ', style: 'cancel' },
-      { text: 'Докладвай', style: 'destructive', onPress: () => sendReport(pin) },
+      { text: label, style: 'destructive', onPress: () => sendReport(pin, reason) },
     ]);
   }
 
-  async function sendReport(pin) {
+  async function sendReport(pin, reason) {
     setReporting(true);
     try {
       const device = deviceRef.current || await deviceId();
       deviceRef.current = device;
-      const result = await reportPin(pin.id, device);
+      const result = await reportPin(pin.id, device, reason);
       if (result.deleted) {
         setPins((current) => current.filter((item) => item.id !== pin.id));
         setSelected(null);
         return;
       }
       markPin(pin.id, { reported: true });
+      setReportOpen(false);
     } catch (err) {
       Alert.alert('Пинът не можа да бъде докладван', err.message || 'Опитай пак.');
     } finally {
       setReporting(false);
+    }
+  }
+
+  function confirmBlock(pin) {
+    Alert.alert('Блокираш ли това устройство?', 'Пиновете от него няма да се показват при теб.', [
+      { text: 'Отказ', style: 'cancel' },
+      { text: 'Блокирай', style: 'destructive', onPress: () => sendBlock(pin) },
+    ]);
+  }
+
+  async function sendBlock(pin) {
+    setBlocking(true);
+    try {
+      const device = deviceRef.current || await deviceId();
+      deviceRef.current = device;
+      await blockPin(pin.id, device);
+      setPins((current) => current.filter((item) => item.id !== pin.id));
+      setNearby((current) => current.filter((item) => item.id !== pin.id));
+      setSelected(null);
+      const regionNow = regionRef.current;
+      if (regionNow) {
+        load(regionNow);
+      }
+      if (listCenter.current) {
+        loadNearby(radiusKm);
+      }
+    } catch (err) {
+      Alert.alert('Устройството не можа да бъде блокирано', err.message || 'Опитай пак.');
+    } finally {
+      setBlocking(false);
     }
   }
 
@@ -1512,11 +1553,30 @@ export default function MapScreen() {
                   )}
                   {selected?.reported ? (
                     <Text style={styles.reported}>Докладвано.</Text>
+                  ) : reportOpen ? (
+                    <View style={styles.reportChoices}>
+                      {reportReasons.map((reason) => (
+                        <Pressable
+                          key={reason.key}
+                          onPress={() => chooseReport(selected, reason.key)}
+                          disabled={reporting}
+                          style={styles.report}
+                        >
+                          <Text style={styles.reportText}>{reason.label}</Text>
+                        </Pressable>
+                      ))}
+                      <Pressable onPress={() => setReportOpen(false)} style={styles.report}>
+                        <Text style={styles.blockText}>Отказ</Text>
+                      </Pressable>
+                    </View>
                   ) : (
-                    <Pressable onPress={() => confirmReport(selected)} disabled={reporting} style={styles.report}>
+                    <Pressable onPress={() => setReportOpen(true)} disabled={reporting} style={styles.report}>
                       <Text style={styles.reportText}>{reporting ? 'Докладва се...' : 'Докладвай'}</Text>
                     </Pressable>
                   )}
+                  <Pressable onPress={() => confirmBlock(selected)} disabled={blocking} style={styles.report}>
+                    <Text style={styles.blockText}>{blocking ? 'Блокира се...' : 'Блокирай устройството'}</Text>
+                  </Pressable>
                 </>
               )}
               <Pressable onPress={() => setSelected(null)} style={styles.close}>
@@ -1853,8 +1913,10 @@ function createStyles(c) {
     checkLabel: { flex: 1, color: c.ink, fontSize: 15 },
     replySent: { color: c.ink, fontWeight: '600', marginBottom: 8 },
     reported: { color: c.faint, marginTop: 14 },
+    reportChoices: { alignSelf: 'stretch', marginTop: 8 },
     report: { alignSelf: 'flex-start', marginTop: 14, paddingVertical: 6 },
     reportText: { color: c.accent, fontWeight: '600' },
+    blockText: { color: c.faint, fontWeight: '600' },
     remove: {
       backgroundColor: c.button,
       borderRadius: 14,

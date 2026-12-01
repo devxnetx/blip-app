@@ -126,8 +126,26 @@ export async function createReply(id, message, device, authorOnly = false) {
   return response.json();
 }
 
-export async function reportPin(id, device) {
+export async function reportPin(id, device, reason) {
   const response = await fetch(`${API_URL}/api/pins/${id}/report`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'X-Device-Id': device,
+    },
+    body: JSON.stringify({ reason }),
+  });
+
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+
+  return response.json();
+}
+
+export async function blockPin(id, device) {
+  const response = await fetch(`${API_URL}/api/pins/${id}/block`, {
     method: 'POST',
     headers: {
       Accept: 'application/json',
@@ -140,6 +158,27 @@ export async function reportPin(id, device) {
   }
 
   return response.json();
+}
+
+export async function reportCrash({ message, stack, fatal, platform, device }) {
+  try {
+    await fetch(`${API_URL}/api/crashes`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        ...(device ? { 'X-Device-Id': device } : {}),
+      },
+      body: JSON.stringify({
+        message: String(message || '').slice(0, 500),
+        stack: String(stack || '').slice(0, 8000),
+        fatal: Boolean(fatal),
+        platform: String(platform || '').slice(0, 40),
+      }),
+    });
+  } catch {
+    // A failed crash report must not crash again.
+  }
 }
 
 export async function deletePin(id, device) {
