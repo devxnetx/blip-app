@@ -973,6 +973,7 @@ export default function MapScreen() {
     { key: 'offensive', label: 'Обидно' },
     { key: 'abusive', label: 'Злоупотреба' },
     { key: 'wrong_location', label: 'Грешно място' },
+    { key: 'wrong_info', label: 'Грешна информация' },
   ];
 
   async function sendReport(pin, reason) {
